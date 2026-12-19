@@ -6,9 +6,32 @@ import requests
 
 TARGET_URL = "https://student.bsonline.lk/student/live_lessons"
 COOKIE = os.environ.get("BSONLINE_COOKIE", "").strip()
+TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+
+def send_telegram(message: str) -> None:
+  if not TG_TOKEN or not TG_CHAT_ID:
+    print("Telegram secrets missing; skipping notification.")
+    return
+  try:
+    url = f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage"
+    payload = {
+        "chat_id": TG_CHAT_ID,
+        "text": message,
+        "disable_web_page_preview": True,
+    }
+    res = requests.post(url, json=payload, timeout=15)
+    if res.status_code != 200:
+      print(f"Telegram send failed: {res.status_code} {res.text}")
+  except Exception as err:
+    print(f"Telegram error: {err}")
+
 
 if not COOKIE:
-  print("Error: BSONLINE_COOKIE secret is missing!")
+  msg = "⚠️ BSONLINE_COOKIE secret is missing in GitHub Secrets!"
+  print(f"Error: {msg}")
+  send_telegram(msg)
   exit(1)
 
 headers = {
@@ -52,11 +75,14 @@ try:
           or "otp" in html_content.lower()
       )
   ):
-    print(
-        "ERROR: Session cookie has expired! Update BSONLINE_COOKIE in GitHub"
-        " Secrets."
+    msg = (
+        "🚨 BSOnline Session Expired!\n"
+        "BSONLINE_COOKIE එක GitHub Secrets වලට update කරන්න.\n"
+        "Repo: mevindu2008acc/learn"
     )
-    exit(1)  # GitHub Action එක fail කරලා email alert එක එවනවා
+    print(f"ERROR: {msg}")
+    send_telegram(msg)
+    exit(1)  # GitHub Action එක fail කරලා email + Telegram alert එවනවා
 
   # Zoom links සියල්ල හොයාගන්න (zoom.us/j/... හෝ zoom.us/my/... හෝ zoom.us/wc/...)
   raw_links = re.findall(
@@ -94,6 +120,9 @@ try:
         f"Found {len(cleaned_links)} link(s). Latest: {latest_link} | Changed:"
         f" {changed}"
     )
+
+    if changed:
+      send_telegram(f"🔴 New Live Zoom Link!\n\n{latest_link}\n\n🕒 {sl_time}")
   else:
     print("No Zoom link found on the page right now.")
 
