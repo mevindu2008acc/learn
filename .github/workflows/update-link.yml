@@ -15,6 +15,12 @@ on:
     - cron: '0 13 * * 6'
 
   workflow_dispatch:
+    inputs:
+      notify_ok:
+        description: 'Send Telegram message if session is active'
+        required: false
+        default: 'false'
+        type: string
 
 permissions:
   contents: write
@@ -39,6 +45,7 @@ jobs:
           BSONLINE_COOKIE: ${{ secrets.BSONLINE_COOKIE }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_OK: ${{ inputs.notify_ok || 'false' }}
         run: python scraper.py
 
       - name: Commit and push if link changed
