@@ -8,6 +8,7 @@ TARGET_URL = "https://student.bsonline.lk/student/live_lessons"
 COOKIE = os.environ.get("BSONLINE_COOKIE", "").strip()
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+NOTIFY_OK = os.environ.get("NOTIFY_OK", "").strip().lower() == "true"
 
 
 def send_telegram(message: str) -> None:
@@ -123,8 +124,24 @@ try:
 
     if changed:
       send_telegram(f"🔴 New Live Zoom Link!\n\n{latest_link}\n\n🕒 {sl_time}")
+
+    if NOTIFY_OK:
+      send_telegram(
+          f"✅ BSOnline Session Active!\n\n"
+          f"🔗 Latest Link: {latest_link}\n"
+          f"🕒 {sl_time}"
+      )
   else:
     print("No Zoom link found on the page right now.")
+    if NOTIFY_OK:
+      send_telegram(
+          f"✅ BSOnline Session Active!\n\n"
+          f"ℹ️ දැනට live Zoom link එකක් page එකේ නැහැ.\n"
+          f"🕒 {sl_time}"
+      )
 
+except SystemExit:
+  raise
 except Exception as e:
   print(f"Error: {e}")
+  exit(1)
