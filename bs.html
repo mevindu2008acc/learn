@@ -104,14 +104,52 @@
 
     <div class="resource-box" id="zoom-box">
       <h2>🎥 Live Class Zoom Link</h2>
-      <p id="zoom-status">Link එක පරීක්ෂා කරමින් පවතී...</p>
-      <a id="zoom-btn" href="#" target="_blank" rel="noopener noreferrer"
-         style="display: none; padding: 12px 24px; background: #2D8CFF; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold;">
-        Join Zoom Meeting
-      </a>
-      <div id="zoom-history" style="margin-top: 16px; text-align: left; font-size: 13px; display: none;">
-        <strong>Recent Links:</strong>
-        <ul id="zoom-history-list" style="padding-left: 18px; margin: 6px 0 0;"></ul>
+
+      <div id="zoom-gate">
+        <p id="zoom-status">Zoom link එක බලන්න Access Code එක ඇතුළත් කරන්න.</p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; max-width: 420px;">
+          <input
+            id="zoom-code"
+            type="password"
+            placeholder="Access code"
+            autocomplete="off"
+            style="flex: 1; min-width: 180px; padding: 10px 12px; border-radius: 6px; border: 1px solid #888;"
+          />
+          <button
+            id="zoom-unlock-btn"
+            type="button"
+            onclick="unlockZoomLink()"
+            style="padding: 10px 18px; background: #2D8CFF; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;"
+          >
+            Unlock
+          </button>
+        </div>
+      </div>
+
+      <div id="zoom-content" style="display: none; margin-top: 12px;">
+        <p id="zoom-updated" style="margin-bottom: 10px;"></p>
+        <a
+          id="zoom-btn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          style="display: none; padding: 12px 24px; background: #2D8CFF; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold;"
+        >
+          Join Zoom Meeting
+        </a>
+        <button
+          id="zoom-lock-btn"
+          type="button"
+          onclick="lockZoomLink()"
+          style="margin-left: 8px; padding: 10px 14px; background: transparent; color: inherit; border: 1px solid #888; border-radius: 6px; cursor: pointer;"
+        >
+          Lock
+        </button>
+
+        <div id="zoom-history" style="margin-top: 16px; text-align: left; font-size: 13px; display: none;">
+          <strong>Recent Links:</strong>
+          <ul id="zoom-history-list" style="padding-left: 18px; margin: 6px 0 0;"></ul>
+        </div>
       </div>
     </div>
 
@@ -122,6 +160,9 @@
   </footer>
 
   <script>
+    const WORKER_URL = "https://bsonline-bot.mevinduacc.workers.dev/api/link";
+    const SESSION_KEY = "bs_zoom_code";
+
     function toggleMenu() {
       var x = document.getElementById("menuLinks");
       if (x.classList.contains("active")) {
@@ -174,46 +215,116 @@
         if (btn) btn.innerHTML = "🌙 Dark";
       }
 
-      loadZoomLink();
-      setInterval(loadZoomLink, 30000);
+      const codeInput = document.getElementById("zoom-code");
+      if (codeInput) {
+        codeInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") unlockZoomLink();
+        });
+      }
+
+      const savedCode = sessionStorage.getItem(SESSION_KEY);
+      if (savedCode) {
+        fetchZoomWithCode(savedCode, true);
+      }
+
+      setInterval(() => {
+        const currentCode = sessionStorage.getItem(SESSION_KEY);
+        if (currentCode) fetchZoomWithCode(currentCode, true);
+      }, 30000);
     });
 
-    async function loadZoomLink() {
-      try {
-        const response = await fetch('link.json?t=' + Date.now());
-        const data = await response.json();
+    function unlockZoomLink() {
+      const input = document.getElementById("zoom-code");
+      const code = (input.value || "").trim();
+      const status = document.getElementById("zoom-status");
 
-        const btn = document.getElementById('zoom-btn');
-        const status = document.getElementById('zoom-status');
-        const historyBox = document.getElementById('zoom-history');
-        const historyList = document.getElementById('zoom-history-list');
+      if (!code) {
+        status.textContent = "කරුණාකර Access Code එක ඇතුළත් කරන්න.";
+        return;
+      }
+
+      fetchZoomWithCode(code, false);
+    }
+
+    function lockZoomLink() {
+      sessionStorage.removeItem(SESSION_KEY);
+      document.getElementById("zoom-code").value = "";
+      document.getElementById("zoom-content").style.display = "none";
+      document.getElementById("zoom-gate").style.display = "block";
+      document.getElementById("zoom-status").textContent = "Zoom link එක lock කරන ලදී.";
+    }
+
+    async function fetchZoomWithCode(code, isSilentRefresh) {
+      const status = document.getElementById("zoom-status");
+      const gate = document.getElementById("zoom-gate");
+      const content = document.getElementById("zoom-content");
+      const btn = document.getElementById("zoom-btn");
+      const updated = document.getElementById("zoom-updated");
+      const historyBox = document.getElementById("zoom-history");
+      const historyList = document.getElementById("zoom-history-list");
+
+      if (!isSilentRefresh) {
+        status.textContent = "Verify කරමින් පවතී...";
+      }
+
+      try {
+        const response = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+
+        if (response.status === 401) {
+          sessionStorage.removeItem(SESSION_KEY);
+          content.style.display = "none";
+          gate.style.display = "block";
+          status.textContent = "වැරදි Access Code එකක්.";
+          return;
+        }
+
+        if (!response.ok) {
+          if (!isSilentRefresh) {
+            status.textContent = "Link එක load කරගැනීමට නොහැකි විය (" + response.status + ").";
+          }
+          return;
+        }
+
+        const data = await response.json();
+        sessionStorage.setItem(SESSION_KEY, code);
+
+        gate.style.display = "none";
+        content.style.display = "block";
 
         if (data.zoom_link) {
           btn.href = data.zoom_link;
-          btn.style.display = 'inline-block';
-          status.textContent = 'Updated: ' + (data.updated_at || '');
+          btn.style.display = "inline-block";
+          updated.textContent = "Updated: " + (data.updated_at || "");
         } else {
-          btn.style.display = 'none';
-          status.textContent = 'තවම අලුත් Zoom link එකක් publish කර නැත.';
+          btn.style.display = "none";
+          updated.textContent = "තවම අලුත් Zoom link එකක් publish කර නැත.";
         }
 
         if (Array.isArray(data.history) && data.history.length > 0) {
-          historyList.innerHTML = '';
-          data.history.forEach(item => {
-            const li = document.createElement('li');
-            const a = document.createElement('a');
+          historyList.innerHTML = "";
+          data.history.forEach((item) => {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
             a.href = item.zoom_link;
-            a.target = '_blank';
-            a.rel = 'noopener noreferrer';
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
             a.textContent = item.zoom_link;
             li.appendChild(a);
-            li.appendChild(document.createTextNode(' (' + item.updated_at + ')'));
+            li.appendChild(document.createTextNode(" (" + item.updated_at + ")"));
             historyList.appendChild(li);
           });
-          historyBox.style.display = 'block';
+          historyBox.style.display = "block";
+        } else {
+          historyBox.style.display = "none";
         }
       } catch (e) {
-        document.getElementById('zoom-status').textContent = 'Link එක load කරගැනීමට නොහැකි විය.';
+        if (!isSilentRefresh) {
+          status.textContent = "Server එකට සම්බන්ධ වීමට නොහැකි විය.";
+        }
       }
     }
   </script>
